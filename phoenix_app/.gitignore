@@ -1,0 +1,17 @@
+# Dependencies and build
+/deps/
+/_build/
+/assets/node_modules/
+
+# Generated on crash by the VM
+erl_crash.dump
+
+# Generated on compile
+*.beam
+
+# Static artifacts
+/priv/static/assets/
+
+# Database files (if using SQLite)
+*.db
+*.db-*

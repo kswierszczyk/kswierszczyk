@@ -1,0 +1,110 @@
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+
+/* ─── Base Styles ─────────────────────────────────────────────── */
+@layer base {
+  :root {
+    --color-primary: #10b981;
+    --color-bull: #10b981;
+    --color-bear: #ef4444;
+  }
+
+  body {
+    @apply font-sans antialiased;
+  }
+
+  /* Smooth transitions for dark mode */
+  * {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.15s ease;
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-zinc-300 dark:bg-zinc-700 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-zinc-400 dark:bg-zinc-600;
+  }
+}
+
+/* ─── Component Styles ────────────────────────────────────────── */
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Price flash animation */
+  @keyframes price-flash-green {
+    0% { background-color: rgba(16, 185, 129, 0.2); }
+    100% { background-color: transparent; }
+  }
+
+  @keyframes price-flash-red {
+    0% { background-color: rgba(239, 68, 68, 0.2); }
+    100% { background-color: transparent; }
+  }
+
+  .flash-green {
+    animation: price-flash-green 0.5s ease-out;
+  }
+
+  .flash-red {
+    animation: price-flash-red 0.5s ease-out;
+  }
+
+  /* Regime pulse indicator */
+  @keyframes regime-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .regime-pulse {
+    animation: regime-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+/* ─── Phoenix LiveView specific ───────────────────────────────── */
+/* Alerts and Flashes */
+.phx-no-feedback.invalid-feedback,
+.phx-no-feedback .invalid-feedback {
+  display: none;
+}
+
+.phx-click-loading {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.phx-loading {
+  cursor: wait;
+}
+
+.phx-modal {
+  opacity: 1 !important;
+}
+
+.phx-modal-content-open {
+  animation: fade-in-scale 0.2s ease-out;
+}
+
+@keyframes fade-in-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
