@@ -1,0 +1,8 @@
+{
+  "name": "kar-terminal-assets",
+  "private": true,
+  "dependencies": {
+    "lightweight-charts": "^4.2.0",
+    "@tailwindcss/forms": "^0.5.9"
+  }
+}

@@ -1,0 +1,376 @@
+<div id="dashboard-root" class="flex h-screen overflow-hidden" phx-hook="DarkMode" data-dark={to_string(@dark_mode)}>
+  <%!-- ═══ Sidebar ═══ --%>
+  <aside class={[
+    "flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 transition-all duration-300",
+    @sidebar_open && "w-64",
+    !@sidebar_open && "w-16"
+  ]}>
+    <%!-- Logo --%>
+    <div class="flex items-center gap-3 px-4 h-16 border-b border-zinc-200 dark:border-zinc-800">
+      <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+        K
+      </div>
+      <span :if={@sidebar_open} class="font-bold text-lg tracking-tight">KARTerminal</span>
+    </div>
+
+    <%!-- Portfolio Tickers --%>
+    <div class="flex-1 overflow-y-auto p-3 space-y-1">
+      <p :if={@sidebar_open} class="text-[10px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 px-2 mb-2">
+        Portfolio
+      </p>
+      <%= for ticker <- @tickers do %>
+        <button
+          phx-click="select_ticker"
+          phx-value-ticker={ticker}
+          class={[
+            "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-left",
+            @active_ticker == ticker && "bg-white dark:bg-zinc-800 shadow-sm",
+            @active_ticker != ticker && "hover:bg-white/60 dark:hover:bg-zinc-800/60"
+          ]}
+        >
+          <div class={["w-2 h-2 rounded-full flex-shrink-0", regime_dot_color(get_prediction(@predictions, ticker).regime)]}></div>
+          <div :if={@sidebar_open} class="flex-1 min-w-0">
+            <p class="font-semibold text-sm"><%= ticker %></p>
+            <p class={["text-xs tabular-nums", price_change_class(@price_history[ticker] || [])]}>
+              <%= format_price(@live_prices[ticker]) %>
+              <span class="ml-1"><%= last_change(@price_history[ticker] || []) %></span>
+            </p>
+          </div>
+          <.badge :if={@sidebar_open} variant={regime_badge_variant(get_prediction(@predictions, ticker).regime)}>
+            <%= get_prediction(@predictions, ticker).action %>
+          </.badge>
+        </button>
+      <% end %>
+    </div>
+
+    <%!-- Sidebar Footer --%>
+    <div class="border-t border-zinc-200 dark:border-zinc-800 p-3 space-y-2">
+      <.button variant="outline" size="sm" class="w-full" phx-click="refresh_data">
+        <span :if={@sidebar_open}>Refresh Predictions</span>
+        <span :if={!@sidebar_open} class="text-xs">↻</span>
+      </.button>
+      <.button variant="ghost" size="sm" class="w-full" phx-click="toggle_sidebar">
+        <span :if={@sidebar_open}>← Collapse</span>
+        <span :if={!@sidebar_open}>→</span>
+      </.button>
+    </div>
+  </aside>
+
+  <%!-- ═══ Main Content ═══ --%>
+  <div class="flex-1 flex flex-col overflow-hidden">
+    <%!-- Top Bar --%>
+    <header class="h-16 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-6">
+      <div class="flex items-center gap-4">
+        <h1 class="text-xl font-bold"><%= @active_ticker %></h1>
+        <span class={["text-2xl font-bold tabular-nums", price_change_class(@price_history[@active_ticker] || [])]}>
+          <%= format_price(@live_prices[@active_ticker]) %>
+        </span>
+        <span class={["text-sm font-medium", price_change_class(@price_history[@active_ticker] || [])]}>
+          <%= last_change(@price_history[@active_ticker] || []) %>
+        </span>
+        <% pred = get_prediction(@predictions, @active_ticker) %>
+        <.regime_indicator regime={pred.regime} confidence={pred.confidence} action={pred.action} />
+      </div>
+
+      <div class="flex items-center gap-3">
+        <%!-- Tab Navigation --%>
+        <nav class="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg p-1">
+          <button phx-click="switch_tab" phx-value-tab="overview" class={tab_class(@active_tab, "overview")}>
+            Overview
+          </button>
+          <button phx-click="switch_tab" phx-value-tab="backtest" class={tab_class(@active_tab, "backtest")}>
+            Backtest
+          </button>
+          <button phx-click="switch_tab" phx-value-tab="strategy" class={tab_class(@active_tab, "strategy")}>
+            Strategy
+          </button>
+        </nav>
+
+        <%!-- Dark mode toggle --%>
+        <.button variant="ghost" size="sm" phx-click="toggle_dark_mode">
+          <span :if={@dark_mode}>☀</span>
+          <span :if={!@dark_mode}>☾</span>
+        </.button>
+
+        <%!-- Status indicator --%>
+        <div class="flex items-center gap-2">
+          <div class={["w-2 h-2 rounded-full", @hmm_ready && "bg-emerald-500 animate-pulse", !@hmm_ready && "bg-amber-500 animate-pulse"]}></div>
+          <span class="text-xs text-zinc-500"><%= if @hmm_ready, do: "HMM Active", else: "Loading..." %></span>
+        </div>
+      </div>
+    </header>
+
+    <%!-- Content Area --%>
+    <div class="flex-1 overflow-y-auto p-6 space-y-6">
+      <%!-- ── Overview Tab ── --%>
+      <div :if={@active_tab == "overview"}>
+        <%!-- Stats Row --%>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <% pred = get_prediction(@predictions, @active_ticker) %>
+          <.stat_card
+            label="Current Regime"
+            value={pred.regime}
+          />
+          <.stat_card
+            label="Confidence"
+            value={"#{Float.round(pred.confidence * 100, 1)}%"}
+          />
+          <.stat_card
+            label="Action"
+            value={pred.action}
+          />
+          <.stat_card
+            label="Price"
+            value={format_price(@live_prices[@active_ticker])}
+            change={last_change(@price_history[@active_ticker] || [])}
+            positive={
+              case @price_history[@active_ticker] do
+                [_ | _] = h -> List.last(h).change >= 0
+                _ -> true
+              end
+            }
+          />
+        </div>
+
+        <%!-- Chart Area --%>
+        <.card class="mb-6">
+          <.card_header>
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold">Price Chart with Regime Overlay</h3>
+              <div class="flex items-center gap-2">
+                <.badge variant="bull">Bull</.badge>
+                <.badge variant="neutral">Sideways</.badge>
+                <.badge variant="bear">Bear</.badge>
+              </div>
+            </div>
+          </.card_header>
+          <.card_content>
+            <div
+              id="price-chart"
+              phx-hook="PriceChart"
+              phx-update="ignore"
+              data-ticker={@active_ticker}
+              class="w-full h-[400px] rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+            >
+            </div>
+          </.card_content>
+        </.card>
+
+        <%!-- Regime Probabilities + Live Ticks Grid --%>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <%!-- Regime Probabilities --%>
+          <.card>
+            <.card_header>
+              <h3 class="font-semibold">Regime Probabilities</h3>
+            </.card_header>
+            <.card_content>
+              <div class="space-y-3">
+                <% pred = get_prediction(@predictions, @active_ticker) %>
+                <%= for {regime, prob} <- Enum.sort_by(pred.regime_probabilities || %{}, fn {_, v} -> -v end) do %>
+                  <div>
+                    <div class="flex justify-between text-sm mb-1">
+                      <span class="font-medium"><%= regime %></span>
+                      <span class="tabular-nums text-zinc-500 dark:text-zinc-400"><%= Float.round(prob * 100, 1) %>%</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        class={["h-full rounded-full transition-all duration-500", regime_bar_color(regime)]}
+                        style={"width: #{Float.round(prob * 100, 1)}%"}
+                      ></div>
+                    </div>
+                  </div>
+                <% end %>
+              </div>
+            </.card_content>
+          </.card>
+
+          <%!-- Live Price Feed --%>
+          <.card>
+            <.card_header>
+              <div class="flex items-center justify-between">
+                <h3 class="font-semibold">Live Price Feed</h3>
+                <.badge variant="success">LIVE</.badge>
+              </div>
+            </.card_header>
+            <.card_content>
+              <div
+                id="live-feed"
+                phx-hook="LiveFeed"
+                phx-update="ignore"
+                class="h-[280px] rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+              >
+              </div>
+            </.card_content>
+          </.card>
+        </div>
+
+        <%!-- All Tickers Summary --%>
+        <.card class="mt-6">
+          <.card_header>
+            <h3 class="font-semibold">Portfolio Regime Summary</h3>
+          </.card_header>
+          <.card_content>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-zinc-200 dark:border-zinc-800">
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Ticker</th>
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Price</th>
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Change</th>
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Regime</th>
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Confidence</th>
+                    <th class="text-left py-3 px-4 font-medium text-zinc-500 dark:text-zinc-400">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <%= for ticker <- @tickers do %>
+                    <% pred = get_prediction(@predictions, ticker) %>
+                    <tr class="border-b border-zinc-100 dark:border-zinc-800/50 hover:bg-zinc-50 dark:hover:bg-zinc-800/30 cursor-pointer"
+                        phx-click="select_ticker"
+                        phx-value-ticker={ticker}>
+                      <td class="py-3 px-4 font-semibold"><%= ticker %></td>
+                      <td class="py-3 px-4 tabular-nums"><%= format_price(@live_prices[ticker]) %></td>
+                      <td class={["py-3 px-4 tabular-nums", price_change_class(@price_history[ticker] || [])]}>
+                        <%= last_change(@price_history[ticker] || []) %>
+                      </td>
+                      <td class="py-3 px-4">
+                        <.badge variant={regime_badge_variant(pred.regime)}><%= pred.regime %></.badge>
+                      </td>
+                      <td class="py-3 px-4 tabular-nums"><%= Float.round(pred.confidence * 100, 1) %>%</td>
+                      <td class="py-3 px-4">
+                        <.badge variant={action_badge_variant(pred.action)}><%= pred.action %></.badge>
+                      </td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          </.card_content>
+        </.card>
+      </div>
+
+      <%!-- ── Backtest Tab ── --%>
+      <div :if={@active_tab == "backtest"}>
+        <.card>
+          <.card_header>
+            <h3 class="font-semibold text-lg">Backtesting Results</h3>
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+              Walk-forward regime-based strategy performance
+            </p>
+          </.card_header>
+          <.card_content>
+            <div
+              id="backtest-chart"
+              phx-hook="BacktestChart"
+              phx-update="ignore"
+              class="w-full h-[400px] rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+            >
+            </div>
+          </.card_content>
+        </.card>
+      </div>
+
+      <%!-- ── Strategy Tab ── --%>
+      <div :if={@active_tab == "strategy"}>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <.card>
+            <.card_header>
+              <h3 class="font-semibold">Regime Leverage Settings</h3>
+            </.card_header>
+            <.card_content>
+              <div class="space-y-4">
+                <%= for regime <- ["Strong Bull", "Bull", "Choppy Bull", "Sideways", "Choppy Bear", "Bear", "Crash"] do %>
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                      <div class={["w-2.5 h-2.5 rounded-full", regime_dot_color(regime)]}></div>
+                      <span class="text-sm font-medium"><%= regime %></span>
+                    </div>
+                    <span class="text-sm font-mono text-zinc-500 dark:text-zinc-400">
+                      <%= default_leverage(regime) %>x
+                    </span>
+                  </div>
+                <% end %>
+              </div>
+            </.card_content>
+          </.card>
+
+          <.card>
+            <.card_header>
+              <h3 class="font-semibold">Strategy Presets</h3>
+            </.card_header>
+            <.card_content>
+              <div class="space-y-3">
+                <%= for {name, desc} <- [
+                  {"Adaptive", "Balanced approach for most market conditions"},
+                  {"Breakout 2020", "Aggressive breakout for inefficient bull markets"},
+                  {"Mean Reversion", "For efficient, range-bound markets"},
+                  {"Conservative", "Minimal risk for high-volatility environments"}
+                ] do %>
+                  <div class="flex items-center justify-between p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 cursor-pointer">
+                    <div>
+                      <p class="text-sm font-medium"><%= name %></p>
+                      <p class="text-xs text-zinc-500 dark:text-zinc-400"><%= desc %></p>
+                    </div>
+                    <.badge :if={name == "Adaptive"} variant="success">Active</.badge>
+                  </div>
+                <% end %>
+              </div>
+            </.card_content>
+          </.card>
+
+          <.card>
+            <.card_header>
+              <h3 class="font-semibold">Risk Management</h3>
+            </.card_header>
+            <.card_content>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between p-2 rounded bg-zinc-50 dark:bg-zinc-800/50">
+                  <span class="text-zinc-500 dark:text-zinc-400">Cooldown Period</span>
+                  <span class="font-mono font-medium">48 hours</span>
+                </div>
+                <div class="flex justify-between p-2 rounded bg-zinc-50 dark:bg-zinc-800/50">
+                  <span class="text-zinc-500 dark:text-zinc-400">Minimum Hold</span>
+                  <span class="font-mono font-medium">3 days</span>
+                </div>
+                <div class="flex justify-between p-2 rounded bg-zinc-50 dark:bg-zinc-800/50">
+                  <span class="text-zinc-500 dark:text-zinc-400">Entry Filter</span>
+                  <span class="font-mono font-medium">7/8 indicators</span>
+                </div>
+                <div class="flex justify-between p-2 rounded bg-zinc-50 dark:bg-zinc-800/50">
+                  <span class="text-zinc-500 dark:text-zinc-400">Signal Hysteresis</span>
+                  <span class="font-mono font-medium">Enabled</span>
+                </div>
+              </div>
+            </.card_content>
+          </.card>
+
+          <.card>
+            <.card_header>
+              <h3 class="font-semibold">Technical Indicators (8/8)</h3>
+            </.card_header>
+            <.card_content>
+              <div class="space-y-2 text-sm">
+                <%= for {indicator, desc} <- [
+                  {"RSI > 50", "Bullish momentum"},
+                  {"MACD Histogram > 0", "Bullish trend"},
+                  {"Price > 20 EMA", "Short-term trend"},
+                  {"Price > 50 SMA", "Medium-term trend"},
+                  {"ADX > 25", "Trending market"},
+                  {"Stochastic %K > %D", "Bullish cross"},
+                  {"Price > BB Middle", "Above mean"},
+                  {"20-Day Breakout", "New highs"}
+                ] do %>
+                  <div class="flex items-center gap-2 p-2 rounded bg-zinc-50 dark:bg-zinc-800/50">
+                    <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+                    <span class="font-medium"><%= indicator %></span>
+                    <span class="text-zinc-400 dark:text-zinc-500 ml-auto"><%= desc %></span>
+                  </div>
+                <% end %>
+              </div>
+            </.card_content>
+          </.card>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

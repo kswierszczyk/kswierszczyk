@@ -1,0 +1,22 @@
+# Dependencies
+phoenix_app/deps/
+phoenix_app/_build/
+phoenix_app/assets/node_modules/
+
+# Python
+hmm_service/__pycache__/
+hmm_service/app/__pycache__/
+*.pyc
+.venv/
+
+# Generated on crash
+erl_crash.dump
+
+# Static build artifacts
+phoenix_app/priv/static/assets/
+
+# Database
+*.db
+
+# Environment (keep .env.example but not local .env overrides)
+.env.local

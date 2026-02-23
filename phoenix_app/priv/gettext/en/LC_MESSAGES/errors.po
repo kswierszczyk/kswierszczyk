@@ -1,0 +1,3 @@
+## "errors" domain translations for en locale.
+msgid ""
+msgstr ""

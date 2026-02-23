@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: kar_terminal_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  hmm_service:
+    build:
+      context: ./hmm_service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./phoenix_app
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      - MIX_ENV=dev
+      - DATABASE_HOST=db
+      - HMM_SERVICE_URL=http://hmm_service:8000
+      - PHX_HOST=localhost
+      - SECRET_KEY_BASE=kart3rm1n4l_d3v_s3cr3t_k3y_b4s3_th4t_1s_l0ng_3n0ugh_f0r_ph03n1x_4pp
+    depends_on:
+      db:
+        condition: service_healthy
+      hmm_service:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
